@@ -638,6 +638,17 @@ small, .muted { color: var(--muted); font-size: .8rem; }
 .sidebar-live-card .media-placeholder { min-height: 0; padding: 0; font-size: .85rem; text-align: center; }
 .sidebar-live-card .media-placeholder iframe { height: 100%; }
 .sidebar-live-card .muted { margin: 10px 0 0; font-size: .76rem; line-height: 1.45; }
+.live-video-sidebar { display: flex; flex-direction: column; gap: 9px; padding: 12px; background: var(--surface); color: var(--ink); border: 1px solid var(--line); }
+.live-video-sidebar .sidebar-header { flex: 0 0 auto; margin: 0; padding-bottom: 2px; }
+.live-video-sidebar .sidebar-header h2 { font-size: 1rem; }
+.live-video-player { width: 100%; }
+.live-video-frame { position: relative; width: 100%; overflow: hidden; aspect-ratio: 16 / 9; border-radius: 10px; background: #101b2c; }
+.live-video-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.live-video-frame > div { position: absolute; inset: 0; width: 100%; height: 100%; }
+.live-video-fullscreen { display: none; }
+.live-video-fullscreen[hidden] { display: none !important; }
+.live-video-empty { display: grid; min-height: 130px; place-items: center; margin: 0; padding: 14px; border: 1px dashed var(--line); border-radius: 10px; color: var(--muted); font-size: .84rem; text-align: center; }
+.live-video-meta { margin: 0; color: var(--muted); font-size: .75rem; line-height: 1.4; }
 .podcasts-sidebar { height: 202px; min-height: 202px; padding: 12px; background: var(--surface); color: var(--ink); border: 1px solid var(--line); gap: 7px; }
 .podcasts-sidebar .sidebar-header { flex: 0 0 auto; margin-bottom: 0; padding-bottom: 6px; }
 .podcasts-sidebar > .carousel-controls { margin-top: 6px; }
@@ -695,6 +706,11 @@ small, .muted { color: var(--muted); font-size: .8rem; }
   .left-sidebar-stack { grid-template-columns: minmax(0, 1fr); }
   .sponsors-sidebar { grid-column: auto; }
   .headline-strip-section { padding: 14px; }
+  .live-video-sidebar { width: 100%; box-sizing: border-box; padding: 0 0 10px; }
+  .live-video-sidebar .sidebar-header { padding: 12px 12px 2px; }
+  .live-video-frame { width: 100%; aspect-ratio: 16 / 9; border-radius: 0; }
+  .live-video-fullscreen:not([hidden]) { display: inline-flex; align-self: flex-start; min-height: 40px; align-items: center; justify-content: center; margin: 0 12px; padding: 8px 14px; border: 0; border-radius: 999px; background: var(--red); color: #fff; font: inherit; font-size: .84rem; font-weight: 800; }
+  .live-video-meta { padding: 0 12px; }
 }
 
 /* --------------------------------------------------------------------------

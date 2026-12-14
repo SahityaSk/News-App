@@ -124,6 +124,18 @@
       </div>
 
       <div class="left-sidebar-stack">
+        <aside id="live-video-sidebar" class="live-video-sidebar panel" aria-labelledby="live-video-title">
+          <div class="sidebar-header">
+            <span class="section-kicker" data-i18n="liveVideoKicker">YUGANTAR LIVE</span>
+            <h2 id="live-video-title" data-i18n="liveVideoTitle">Latest videos</h2>
+          </div>
+          <div id="live-video-player" class="live-video-player" aria-live="polite">
+            <p class="live-video-empty" data-i18n="liveVideoLoading">Loading latest videos…</p>
+          </div>
+          <button id="live-video-fullscreen" class="live-video-fullscreen" type="button" data-i18n="liveVideoFullscreen" hidden>Watch full screen</button>
+          <p id="live-video-meta" class="live-video-meta" data-i18n="liveVideoLoading">Loading latest videos…</p>
+        </aside>
+
         <aside id="podcasts-sidebar" class="podcasts-sidebar panel" aria-labelledby="podcasts-title">
           <div class="sidebar-header">
             <span class="section-kicker" data-i18n="podcastKicker">YUGANTAR AUDIO</span>
