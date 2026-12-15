@@ -36,12 +36,14 @@ let podcastRotationPaused = false;
 let liveVideoPlayer = null;
 let liveVideoApiPromise = null;
 let liveVideoRenderToken = 0;
+const scoresState = { matches: null, lastFetched: 0 };
 let db;
 const legacyWireNames = new Set(['NDTV National Feed', 'ABP Ananda Bengali Feed', 'BBC Hindi Feed', 'NYT World Feed', 'NYT Technology Feed', 'NYT Business Feed', 'NYT Sports Feed']);
 
 const translations = {
   EN: {
-    liveVideoKicker: 'YUGANTAR VIDEO', liveVideoTitle: 'Latest videos', liveVideoLoading: 'Loading latest videos…', liveVideoUnavailable: 'No videos are available yet.', liveVideoMeta: 'The latest upload day’s videos play here on repeat.', liveVideoFullscreen: 'Watch full screen', liveVideoCount: count => `${count} video${count === 1 ? '' : 's'} in this loop`,
+    liveVideoKicker: 'YUGANTAR VIDEO', liveVideoTitle: 'Latest videos', liveVideoLoading: 'Loading latest videos…', liveVideoUnavailable: 'No videos are available yet.', liveVideoMeta: 'The latest upload day’s videos play here on repeat.', liveVideoFullscreen: 'Watch full screen', liveVideoCount: () => 'লাইভ ভিডিও',
+    scoresWeatherKicker: 'LIVE SCORES & WEATHER', scoresWeatherTitle: 'Scores & local weather', weatherTitle: 'Baruipur', weatherPrompt: 'Current temperature', weatherSearchLabel: 'City or area', weatherSearchPlaceholder: 'Search a city or area', weatherSearch: 'Search', weatherPrivacy: 'The searched place name is sent to Open-Meteo to find its temperature.', weatherLoading: 'Getting temperature…', weatherLocationLoading: 'Finding location…', weatherLocationNotFound: 'Location not found. Try another name.', weatherUnavailable: 'Could not load temperature. Try again.', weatherTemperature: (celsius, fahrenheit) => `${celsius}°C · ${fahrenheit}°F`, scoresTitle: 'Live cricket scores', scoresLive: 'LIVE', scoresLoading: 'Loading cricket scores…', scoresUnavailable: 'Cricket scores are unavailable right now.', scoresEmpty: 'No cricket match information is available right now.', noLiveMatches: 'No live match right now. Recent results are shown.', scoreUpcoming: 'Upcoming', scoreLive: 'LIVE', scoreFinished: 'Finished', scoreCancelled: 'Cancelled', scoresCredit: 'Scores by SportScore',
     utilityLive: 'LIVE NEWS NETWORK',
     syncStatus: 'LIVE DATA', tickerConnecting: 'Connecting to live updates…',
     brandSlogan: 'নিরপেক্ষ খবর, নির্ভীক সাংবাদিকতা | বাংলার খবর, দেশের খবর, বিশ্বের খবর | সত্যের সঙ্গে, মানুষের পাশে।',
@@ -109,7 +111,8 @@ const translations = {
     sponsorKicker: 'SPONSOR PARTNERS', sponsorTitle: 'Official Sponsors', sponsorSpotlight: 'SPOTLIGHT', sponsorAll: 'All', sponsorPlatinum: 'Platinum', sponsorGold: 'Gold', sponsorTech: 'Tech', sponsorEmpty: 'No Active Sponsors', sponsorEmptyHelp: 'Sponsor partner banners will automatically display here once assigned.', sponsorJoin: '🤝 Become a Partner', mapKicker: 'WEST BENGAL MAP', mapTitle: 'All 23 Districts', mapHint: 'Click District', mapIntro: 'Select any district on the interactive map to view specific news stories for that district.', searchDistrict: '🔍 Search district (e.g. Kolkata)…', liveUnavailable: 'No live stream configured.', noTicker: 'No active breaking updates.', tickerUnavailable: 'Breaking updates are temporarily unavailable.', noPoll: 'No active poll', pollSoon: 'Check back soon for new audience polls.', pollSubmitting: 'Submitting vote…', pollRecorded: 'Vote recorded. Your selection is highlighted.', pollUnavailable: 'Voting is temporarily unavailable.', categoryLabelNational: 'National', categoryLabelWorld: 'World', categoryLabelBusiness: 'Business', categoryLabelSports: 'Sports', categoryLabelTech: 'Tech', categoryLabelEntertainment: 'Entertainment', categoryLabelScience: 'Science', categoryLabelHeritage: 'Heritage', categoryLabelGeneral: 'General', mapUnavailable: 'Interactive map library could not be loaded. Use the district list below.', mapDataUnavailable: 'Map data could not be loaded. Use the district list below.'
   },
   BN: {
-    liveVideoKicker: 'যুগান্তর লাইভ', liveVideoTitle: 'লাইভ ভিডিও', liveVideoLoading: 'সাম্প্রতিক ভিডিও লোড হচ্ছে…', liveVideoUnavailable: 'এখনও কোনো ভিডিও পাওয়া যায়নি।', liveVideoMeta: 'সর্বশেষ ভিডিওটি আগে চলবে, এরপর অন্য ভিডিওগুলো ক্রমানুসারে লুপে চলবে।', liveVideoFullscreen: 'পূর্ণ পর্দায় দেখুন', liveVideoCount: count => `${count}টি ভিডিও লুপে চলছে`,
+    liveVideoKicker: 'যুগান্তর লাইভ', liveVideoTitle: 'লাইভ ভিডিও', liveVideoLoading: 'সাম্প্রতিক ভিডিও লোড হচ্ছে…', liveVideoUnavailable: 'এখনও কোনো ভিডিও পাওয়া যায়নি।', liveVideoMeta: 'সর্বশেষ ভিডিওটি আগে চলবে, এরপর অন্য ভিডিওগুলো ক্রমানুসারে লুপে চলবে।', liveVideoFullscreen: 'পূর্ণ পর্দায় দেখুন', liveVideoCount: () => 'লাইভ ভিডিও',
+    scoresWeatherKicker: 'লাইভ স্কোর ও আবহাওয়া', scoresWeatherTitle: 'ক্রিকেট স্কোর ও আবহাওয়া', weatherTitle: 'বারুইপুর', weatherPrompt: 'বর্তমান তাপমাত্রা', weatherSearchLabel: 'শহর বা এলাকার নাম', weatherSearchPlaceholder: 'শহর বা এলাকার নাম লিখুন', weatherSearch: 'খুঁজুন', weatherPrivacy: 'তাপমাত্রা খুঁজতে জায়গার নাম Open-Meteo-তে পাঠানো হবে।', weatherLoading: 'তাপমাত্রা দেখা হচ্ছে…', weatherLocationLoading: 'জায়গা খোঁজা হচ্ছে…', weatherLocationNotFound: 'জায়গাটি পাওয়া যায়নি। অন্য নাম লিখুন।', weatherUnavailable: 'এখন তাপমাত্রা পাওয়া যাচ্ছে না। আবার চেষ্টা করুন।', weatherTemperature: (celsius, fahrenheit) => `${celsius}°সে. · ${fahrenheit}°ফা.`, scoresTitle: 'লাইভ ক্রিকেট স্কোর', scoresLive: 'লাইভ', scoresLoading: 'ক্রিকেট স্কোর লোড হচ্ছে…', scoresUnavailable: 'নির্বাচিত ঘরোয়া লিগ ও ভারতীয় দলের স্কোর এখন পাওয়া যাচ্ছে না।', scoresEmpty: 'এখন নির্বাচিত ঘরোয়া লিগ বা ভারতীয় দলের কোনো ম্যাচ নেই।', noLiveMatches: 'এখন নির্বাচিত ঘরোয়া লিগ বা ভারতীয় দলের কোনো ম্যাচ সরাসরি চলছে না। সাম্প্রতিক ফল দেখুন।', scoreUpcoming: 'আসন্ন', scoreLive: 'লাইভ', scoreFinished: 'শেষ', scoreCancelled: 'বাতিল', scoresCredit: 'স্কোরের তথ্য: SportScore',
     mobilePodcasts: 'পডকাস্ট', podcastKicker: 'যুগান্তর অডিও', podcastTitle: 'বিশেষ পডকাস্ট', podcastLoading: 'বিশেষ পর্ব লোড হচ্ছে…', podcastEmpty: 'এখনও কোনো বিশেষ পডকাস্ট নেই। শিগগিরই আবার দেখুন।', podcastPlay: 'পর্বটি শুনুন', podcastUnavailable: 'বিশেষ পডকাস্ট এই মুহূর্তে পাওয়া যাচ্ছে না।', previousPodcast: 'আগের পডকাস্ট', nextPodcast: 'পরের পডকাস্ট', previousSponsor: 'আগের স্পনসর', nextSponsor: 'পরের স্পনসর', podcastNavigation: 'পডকাস্ট নেভিগেশন', sponsorNavigation: 'স্পনসর নেভিগেশন',
     utilityLive: 'লাইভ নিউজ নেটওয়ার্ক',
     syncStatus: 'লাইভ ডাটা', tickerConnecting: 'লাইভ আপডেটের সঙ্গে সংযোগ করা হচ্ছে…',
@@ -176,7 +179,8 @@ const translations = {
     viewSource: 'মূল উৎস দেখুন', sponsorKicker: 'স্পনসর পার্টনার', sponsorTitle: 'অফিসিয়াল স্পনসর', sponsorSpotlight: 'বিশেষ নজরে', sponsorAll: 'সব', sponsorPlatinum: 'প্ল্যাটিনাম', sponsorGold: 'গোল্ড', sponsorTech: 'প্রযুক্তি', sponsorEmpty: 'এই মুহূর্তে কোনো স্পনসর নেই', sponsorEmptyHelp: 'স্পনসর পার্টনার যুক্ত হলে তাঁদের ব্যানার এখানে দেখা যাবে।', sponsorJoin: '🤝 পার্টনার হোন', mapKicker: 'পশ্চিমবঙ্গের মানচিত্র', mapTitle: '২৩টি জেলা', mapHint: 'জেলা নির্বাচন করুন', mapIntro: 'জেলার খবর দেখতে মানচিত্র থেকে একটি জেলা নির্বাচন করুন।', searchDistrict: '🔍 জেলা খুঁজুন (যেমন কলকাতা)…', liveUnavailable: 'কোনো লাইভ স্ট্রিম সেট করা নেই।', noTicker: 'এই মুহূর্তে কোনো ব্রেকিং আপডেট নেই।', tickerUnavailable: 'ব্রেকিং আপডেট সাময়িকভাবে পাওয়া যাচ্ছে না।', noPoll: 'এই মুহূর্তে কোনো সক্রিয় জনমত নেই', pollSoon: 'নতুন জনমত দেখার জন্য পরে আবার আসুন।', pollSubmitting: 'আপনার ভোট জমা হচ্ছে…', pollRecorded: 'আপনার ভোট নথিভুক্ত হয়েছে। আপনার পছন্দটি চিহ্নিত করা হয়েছে।', pollUnavailable: 'এই মুহূর্তে ভোট দেওয়া যাচ্ছে না।', categoryLabelNational: 'জাতীয়', categoryLabelWorld: 'বিশ্ব', categoryLabelBusiness: 'ব্যবসা', categoryLabelSports: 'খেলাধুলা', categoryLabelTech: 'প্রযুক্তি', categoryLabelEntertainment: 'বিনোদন', categoryLabelScience: 'বিজ্ঞান', categoryLabelHeritage: 'ঐতিহ্য', categoryLabelGeneral: 'সাধারণ', mapUnavailable: 'মানচিত্র লোড করা যায়নি। নিচের জেলা তালিকা ব্যবহার করুন।', mapDataUnavailable: 'মানচিত্রের তথ্য লোড করা যায়নি। নিচের জেলা তালিকা ব্যবহার করুন।'
   },
   HI: {
-    liveVideoKicker: 'युगांतर वीडियो', liveVideoTitle: 'हाल के वीडियो', liveVideoLoading: 'हाल के वीडियो लोड हो रहे हैं…', liveVideoUnavailable: 'अभी कोई वीडियो उपलब्ध नहीं है।', liveVideoMeta: 'नवीनतम अपलोड वाले दिन के वीडियो यहां दोहराए जाएंगे।', liveVideoFullscreen: 'पूरी स्क्रीन पर देखें', liveVideoCount: count => `${count} वीडियो लूप में`,
+    liveVideoKicker: 'युगांतर वीडियो', liveVideoTitle: 'हाल के वीडियो', liveVideoLoading: 'हाल के वीडियो लोड हो रहे हैं…', liveVideoUnavailable: 'अभी कोई वीडियो उपलब्ध नहीं है।', liveVideoMeta: 'नवीनतम अपलोड वाले दिन के वीडियो यहां दोहराए जाएंगे।', liveVideoFullscreen: 'पूरी स्क्रीन पर देखें', liveVideoCount: () => 'লাইভ ভিডিও',
+    scoresWeatherKicker: 'लाइव स्कोर और मौसम', scoresWeatherTitle: 'क्रिकेट स्कोर और मौसम', weatherTitle: 'बारुईपुर', weatherPrompt: 'वर्तमान तापमान', weatherSearchLabel: 'शहर या इलाके का नाम', weatherSearchPlaceholder: 'शहर या इलाके का नाम खोजें', weatherSearch: 'खोजें', weatherPrivacy: 'तापमान खोजने के लिए जगह का नाम Open-Meteo को भेजा जाएगा।', weatherLoading: 'तापमान देख रहे हैं…', weatherLocationLoading: 'जगह खोज रहे हैं…', weatherLocationNotFound: 'जगह नहीं मिली। दूसरा नाम आज़माएँ।', weatherUnavailable: 'अभी तापमान नहीं मिल सका। फिर कोशिश करें।', weatherTemperature: (celsius, fahrenheit) => `${celsius}°C · ${fahrenheit}°F`, scoresTitle: 'लाइव क्रिकेट स्कोर', scoresLive: 'लाइव', scoresLoading: 'क्रिकेट स्कोर लोड हो रहे हैं…', scoresUnavailable: 'अभी क्रिकेट स्कोर उपलब्ध नहीं हैं।', scoresEmpty: 'अभी क्रिकेट मैच की जानकारी उपलब्ध नहीं है।', noLiveMatches: 'अभी कोई लाइव मैच नहीं है। हाल के नतीजे दिखाए गए हैं।', scoreUpcoming: 'आगामी', scoreLive: 'लाइव', scoreFinished: 'समाप्त', scoreCancelled: 'रद्द', scoresCredit: 'स्कोर: SportScore',
     utilityLive: 'लाइव न्यूज नेटवर्क',
     syncStatus: 'लाइव डेटा', tickerConnecting: 'लाइव अपडेट से जुड़ रहे हैं…',
     brandSlogan: 'নিরপেক্ষ খবর, নির্ভীক সাংবাদিকতা | বাংলার খবর, দেশের খবর, বিশ্বের খবর | সত্যের সঙ্গে, মানুষের পাশে।',
@@ -540,7 +544,7 @@ function renderLatestVideoLoop(items = []) {
   liveVideoPlayer = null;
   player.innerHTML = '<div class="live-video-frame"><div id="live-video-iframe" title="YUGANTAR live video"></div></div>';
   $('live-video-fullscreen')?.removeAttribute('hidden');
-  meta.textContent = dict.liveVideoCount(loopVideos.length);
+  meta.textContent = dict.liveVideoCount();
   loadYouTubeIframeApi().then(YT => {
     if (renderToken !== liveVideoRenderToken || !document.getElementById('live-video-iframe')) return;
     let currentIndex = 0;
@@ -567,14 +571,231 @@ function renderLatestVideoLoop(items = []) {
   });
 }
 
+function renderScoreList() {
+  const target = $('score-list');
+  if (!target) return;
+  const dict = translations.BN;
+  const matches = [...(scoresState.matches || [])].filter(isRequestedCricketMatch).sort((a, b) => Number(isMatchLive(b)) - Number(isMatchLive(a)) || (Date.parse(b.time || '') || 0) - (Date.parse(a.time || '') || 0));
+  if (!matches.length) {
+    target.innerHTML = `<p class="score-message">${escapeHtml(dict.scoresEmpty)}</p>`;
+    return;
+  }
+  const liveMatches = matches.filter(isMatchLive);
+  const cards = matches.slice(0, 3).map(match => {
+    const status = `${match.status || ''} ${match.status_text || ''}`;
+    const isLive = isMatchLive(match);
+    const isCancelled = /cancelled|postponed|abandoned/i.test(status);
+    const isFinished = /finished|ended|complete|result/i.test(status);
+    const statusLabel = isLive ? dict.scoreLive : isCancelled ? dict.scoreCancelled : isFinished ? dict.scoreFinished : dict.scoreUpcoming;
+    const home = bengaliCricketName(match.home || match.home_team || match.team1 || '—');
+    const away = bengaliCricketName(match.away || match.away_team || match.team2 || '—');
+    const homeScore = match.home_score ?? match.score?.home ?? match.team1_score ?? '—';
+    const awayScore = match.away_score ?? match.score?.away ?? match.team2_score ?? '—';
+    const matchDate = match.time ? new Date(match.time) : null;
+    const when = !isLive && !isFinished && !isCancelled && matchDate && Number.isFinite(matchDate.getTime()) ? new Intl.DateTimeFormat('bn-IN', { hour: 'numeric', minute: '2-digit', hour12: false, day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' }).format(matchDate) : '';
+    const formatScore = value => String(value).replace(/[0-9]/g, digit => '০১২৩৪৫৬৭৮৯'[Number(digit)]);
+    const sourcePath = typeof match.url === 'string' && match.url.startsWith('/') ? match.url : '';
+    const sourceUrl = sourcePath ? `https://sportscore.com${sourcePath}` : 'https://sportscore.com/';
+    return `<a class="score-match${isLive ? ' is-live' : ''}" href="${escapeHtml(sourceUrl)}" target="_blank" rel="noopener noreferrer"><span class="score-match-meta"><span>${escapeHtml(bengaliCompetitionName(match.competition || 'ক্রিকেট'))}</span><span class="score-status${isLive ? ' is-live' : ''}">${isLive ? '<i></i>' : ''}${escapeHtml(statusLabel)}</span></span><span class="score-teams"><span>${escapeHtml(home)}</span><strong>${escapeHtml(formatScore(homeScore))}</strong></span><span class="score-teams"><span>${escapeHtml(away)}</span><strong>${escapeHtml(formatScore(awayScore))}</strong></span>${when ? `<span class="score-kickoff">${escapeHtml(when)}</span>` : ''}</a>`;
+  }).join('');
+  target.innerHTML = `${liveMatches.length ? '' : `<p class="score-message">${escapeHtml(dict.noLiveMatches)}</p>`}${cards}`;
+}
+
+function isRequestedCricketMatch(match) {
+  const competition = String(match?.competition || '').toLowerCase().replace(/[’']/g, '');
+  const domesticCompetition = /\bipl\b|indian premier league|\bwpl\b|women'?s premier league|big bash|\bbbl\b|\bwbbl\b|women'?s big bash|ranji trophy|syed mushtaq ali|vijay hazare|duleep trophy|irani cup|deodhar trophy|maharaja trophy|bengal pro t20|tamil nadu premier league|karnataka premier league/.test(competition);
+  const teams = [match?.home, match?.home_team, match?.team1, match?.away, match?.away_team, match?.team2].map(value => String(value || '').trim().toLowerCase());
+  const indiaTeam = teams.some(name => /^(india|india men|india women|india a|india women a|india a women|india u\d{2}|india women u\d{2}|india u\d{2} women|india w|indian women)$/.test(name));
+  return domesticCompetition || indiaTeam;
+}
+
+function bengaliCricketName(value) {
+  const name = String(value || '').trim();
+  if (!/[a-z]/i.test(name)) return name;
+  const normalize = text => text.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const teams = new Map([
+    ['india', 'ভারত'], ['india men', 'ভারত পুরুষ দল'], ['india women', 'ভারত মহিলা দল'], ['india a', 'ভারত এ দল'], ['india women a', 'ভারত মহিলা এ দল'], ['india u19', 'ভারত অনূর্ধ্ব-১৯ দল'], ['india women u19', 'ভারত মহিলা অনূর্ধ্ব-১৯ দল'], ['australia', 'অস্ট্রেলিয়া'], ['australia women', 'অস্ট্রেলিয়া মহিলা দল'], ['england', 'ইংল্যান্ড'], ['england women', 'ইংল্যান্ড মহিলা দল'], ['new zealand', 'নিউজিল্যান্ড'], ['new zealand women', 'নিউজিল্যান্ড মহিলা দল'], ['south africa', 'দক্ষিণ আফ্রিকা'], ['south africa women', 'দক্ষিণ আফ্রিকা মহিলা দল'], ['sri lanka', 'শ্রীলঙ্কা'], ['sri lanka women', 'শ্রীলঙ্কা মহিলা দল'], ['pakistan', 'পাকিস্তান'], ['pakistan women', 'পাকিস্তান মহিলা দল'], ['west indies', 'ওয়েস্ট ইন্ডিজ'], ['west indies women', 'ওয়েস্ট ইন্ডিজ মহিলা দল'], ['bangladesh', 'বাংলাদেশ'], ['bangladesh women', 'বাংলাদেশ মহিলা দল'], ['afghanistan', 'আফগানিস্তান'], ['ireland', 'আয়ারল্যান্ড'], ['zimbabwe', 'জিম্বাবুয়ে'],
+    ['chennai super kings', 'চেন্নাই সুপার কিংস'], ['mumbai indians', 'মুম্বই ইন্ডিয়ান্স'], ['mumbai indians women', 'মুম্বই ইন্ডিয়ান্স'], ['royal challengers bengaluru', 'রয়্যাল চ্যালেঞ্জার্স বেঙ্গালুরু'], ['royal challengers bangalore', 'রয়্যাল চ্যালেঞ্জার্স বেঙ্গালুরু'], ['royal challengers bengaluru women', 'রয়্যাল চ্যালেঞ্জার্স বেঙ্গালুরু'], ['kolkata knight riders', 'কলকাতা নাইট রাইডার্স'], ['rajasthan royals', 'রাজস্থান রয়্যালস'], ['rajasthan royals women', 'রাজস্থান রয়্যালস'], ['delhi capitals', 'দিল্লি ক্যাপিটালস'], ['delhi capitals women', 'দিল্লি ক্যাপিটালস'], ['punjab kings', 'পাঞ্জাব কিংস'], ['gujarat titans', 'গুজরাট টাইটানস'], ['gujarat giants women', 'গুজরাট জায়ান্টস'], ['up warriorz', 'ইউপি ওয়ারিয়র্স'], ['lucknow super giants', 'লখনউ সুপার জায়ান্টস'], ['sunrisers hyderabad', 'সানরাইজার্স হায়দরাবাদ'],
+    ['brisbane heat', 'ব্রিসবেন হিট'], ['brisbane heat women', 'ব্রিসবেন হিট'], ['sydney sixers', 'সিডনি সিক্সার্স'], ['sydney sixers women', 'সিডনি সিক্সার্স'], ['perth scorchers', 'পারথ স্কর্চার্স'], ['perth scorchers women', 'পারথ স্কর্চার্স'], ['melbourne stars', 'মেলবোর্ন স্টার্স'], ['melbourne stars women', 'মেলবোর্ন স্টার্স'], ['hobart hurricanes', 'হোবার্ট হারিকেনস'], ['hobart hurricanes women', 'হোবার্ট হারিকেনস'], ['sydney thunder', 'সিডনি থান্ডার'], ['sydney thunder women', 'সিডনি থান্ডার'], ['melbourne renegades', 'মেলবোর্ন রেনেগেডস'], ['melbourne renegades women', 'মেলবোর্ন রেনেগেডস'], ['adelaide strikers', 'অ্যাডিলেড স্ট্রাইকার্স'], ['adelaide strikers women', 'অ্যাডিলেড স্ট্রাইকার্স']
+  ]);
+  return teams.get(normalize(name)) || bengaliPlaceName(name, name);
+}
+
+function bengaliCompetitionName(value) {
+  const raw = String(value || '').trim();
+  const name = raw.toLowerCase();
+  if (/\bipl\b|indian premier league/.test(name)) return 'ইন্ডিয়ান প্রিমিয়ার লিগ';
+  if (/\bwpl\b|women'?s premier league/.test(name)) return 'মহিলা প্রিমিয়ার লিগ';
+  if (/womens big bash|\bwbbl\b/.test(name)) return 'মহিলা বিগ ব্যাশ লিগ';
+  if (/big bash|\bbbl\b/.test(name)) return 'বিগ ব্যাশ লিগ';
+  if (/ranji trophy/.test(name)) return 'রঞ্জি ট্রফি';
+  if (/syed mushtaq ali/.test(name)) return 'সৈয়দ মুশতাক আলি ট্রফি';
+  if (/vijay hazare/.test(name)) return 'বিজয় হাজারে ট্রফি';
+  if (/duleep trophy/.test(name)) return 'দলীপ ট্রফি';
+  if (/irani cup/.test(name)) return 'ইরানি কাপ';
+  if (/deodhar trophy/.test(name)) return 'দেওধর ট্রফি';
+  if (/maharaja trophy/.test(name)) return 'মহারাজা ট্রফি';
+  return bengaliPlaceName(raw, raw);
+}
+
+function isMatchLive(match) {
+  const status = `${match?.status || ''} ${match?.status_text || ''}`.toLowerCase();
+  if (/not[_\s-]?started|finished|ended|complete|result|cancelled|postponed|scheduled/.test(status)) return false;
+  return /\blive\b|in.?progress|playing|(^|[_\s-])started($|[_\s-])/.test(status);
+}
+
+async function loadScores({ force = false } = {}) {
+  const dict = translations[state.language] || translations.BN;
+  const now = Date.now();
+  if (!force && scoresState.matches && now - scoresState.lastFetched < 5 * 60 * 1000) {
+    renderScoreList();
+    return;
+  }
+  $('score-list').innerHTML = `<p class="score-message">${escapeHtml(dict.scoresLoading)}</p>`;
+  try {
+    const response = await fetch('https://sportscore.com/api/widget/matches/?sport=cricket&limit=50&src=yugantarnews', { headers: { Accept: 'application/json' }, cache: 'no-store' });
+    if (!response.ok) throw new Error(`Scores request failed (${response.status})`);
+    const payload = await response.json();
+    scoresState.matches = Array.isArray(payload.matches) ? payload.matches : [];
+    scoresState.lastFetched = Date.now();
+    renderScoreList();
+  } catch (error) {
+    console.warn('Cricket scores unavailable:', error);
+    $('score-list').innerHTML = `<p class="score-message">${escapeHtml(dict.scoresUnavailable)}</p>`;
+  }
+}
+
+function bengaliPlaceName(placeName, query) {
+  const normalize = value => value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9\u0980-\u09ff]+/g, ' ').trim();
+  const aliases = new Map([
+    ['baruipur', 'বারুইপুর'], ['barui pur', 'বারুইপুর'], ['kolkata', 'কলকাতা'], ['calcutta', 'কলকাতা'], ['howrah', 'হাওড়া'], ['haora', 'হাওড়া'],
+    ['siliguri', 'শিলিগুড়ি'], ['darjeeling', 'দার্জিলিং'], ['asansol', 'আসানসোল'], ['durgapur', 'দুর্গাপুর'], ['bardhaman', 'বর্ধমান'], ['burdwan', 'বর্ধমান'],
+    ['krishnanagar', 'কৃষ্ণনগর'], ['kalyani', 'কল্যাণী'], ['chandannagar', 'চন্দননগর'], ['serampore', 'শ্রীরামপুর'], ['hooghly', 'হুগলি'], ['malda', 'মালদা'], ['midnapore', 'মেদিনীপুর'],
+    ['delhi', 'দিল্লি'], ['new delhi', 'নয়াদিল্লি'], ['mumbai', 'মুম্বই'], ['bombay', 'মুম্বই'], ['chennai', 'চেন্নাই'], ['madras', 'চেন্নাই'], ['bengaluru', 'বেঙ্গালুরু'], ['bangalore', 'বেঙ্গালুরু'],
+    ['hyderabad', 'হায়দরাবাদ'], ['patna', 'পাটনা'], ['ranchi', 'রাঁচি'], ['bhubaneswar', 'ভুবনেশ্বর'], ['guwahati', 'গুয়াহাটি'], ['lucknow', 'লখনউ'], ['jaipur', 'জয়পুর'], ['pune', 'পুনে']
+  ]);
+  const rawQuery = String(query || '').trim();
+  if (/[\u0980-\u09ff]/.test(rawQuery)) return rawQuery;
+  const normalizedName = normalize(placeName);
+  const normalizedQuery = normalize(rawQuery);
+  if (aliases.has(normalizedName)) return aliases.get(normalizedName);
+  if (aliases.has(normalizedQuery)) return aliases.get(normalizedQuery);
+
+  const phonetics = new Map([
+    ['chh', 'ছ'], ['sh', 'শ'], ['kh', 'খ'], ['gh', 'ঘ'], ['ch', 'চ'], ['jh', 'ঝ'], ['th', 'থ'], ['dh', 'ধ'], ['ph', 'ফ'], ['bh', 'ভ'], ['ng', 'ঙ'], ['ny', 'ঞ'], ['aa', 'আ'], ['ee', 'ই'], ['oo', 'উ'], ['ou', 'ঔ'], ['ai', 'ঐ'], ['au', 'ঔ'],
+    ['a', 'আ'], ['b', 'ব'], ['c', 'ক'], ['d', 'দ'], ['e', 'এ'], ['f', 'ফ'], ['g', 'গ'], ['h', 'হ'], ['i', 'ই'], ['j', 'জ'], ['k', 'ক'], ['l', 'ল'], ['m', 'ম'], ['n', 'ন'], ['o', 'ও'], ['p', 'প'], ['q', 'ক'], ['r', 'র'], ['s', 'স'], ['t', 'ত'], ['u', 'উ'], ['v', 'ভ'], ['w', 'ও'], ['x', 'ক্স'], ['y', 'য়'], ['z', 'জ']
+  ]);
+  const latin = String(placeName || rawQuery).toLowerCase();
+  let output = '';
+  for (let index = 0; index < latin.length;) {
+    if (!/[a-z]/.test(latin[index])) { output += latin[index]; index += 1; continue; }
+    let matched = false;
+    for (const size of [3, 2, 1]) {
+      const token = latin.slice(index, index + size);
+      if (phonetics.has(token)) { output += phonetics.get(token); index += size; matched = true; break; }
+    }
+    if (!matched) index += 1;
+  }
+  return output || rawQuery;
+}
+
+function bindScoresWeather() {
+  loadScores();
+  window.setInterval(() => {
+    if (document.visibilityState !== 'visible') return;
+    loadScores({ force: true });
+  }, 10 * 60 * 1000);
+  const searchForm = $('weather-search-form');
+  const searchInput = $('weather-location-search');
+  let requestId = 0;
+  const bengaliSearchAliases = new Map([
+    ['বারুইপুর', 'Baruipur'], ['কলকাতা', 'Kolkata'], ['হাওড়া', 'Howrah'], ['শিলিগুড়ি', 'Siliguri'], ['দার্জিলিং', 'Darjeeling'], ['আসানসোল', 'Asansol'], ['দুর্গাপুর', 'Durgapur'], ['বর্ধমান', 'Bardhaman'], ['কৃষ্ণনগর', 'Krishnanagar'], ['কল্যাণী', 'Kalyani'], ['চন্দননগর', 'Chandannagar'], ['শ্রীরামপুর', 'Serampore'], ['মালদা', 'Malda'], ['মেদিনীপুর', 'Midnapore'], ['দিল্লি', 'Delhi'], ['নয়াদিল্লি', 'New Delhi'], ['মুম্বই', 'Mumbai'], ['চেন্নাই', 'Chennai'], ['বেঙ্গালুরু', 'Bengaluru'], ['হায়দরাবাদ', 'Hyderabad'], ['পাটনা', 'Patna'], ['রাঁচি', 'Ranchi'], ['ভুবনেশ্বর', 'Bhubaneswar'], ['গুয়াহাটি', 'Guwahati'], ['লখনউ', 'Lucknow'], ['জয়পুর', 'Jaipur'], ['পুনে', 'Pune']
+  ]);
+
+  const showWeather = async query => {
+    const dict = translations.BN;
+    const locale = 'bn-IN';
+    const apiLanguage = 'bn';
+    const title = $('local-weather-title');
+    const reading = $('weather-reading');
+    const status = $('weather-status');
+    const currentRequest = ++requestId;
+    reading.textContent = dict.weatherLoading;
+    status.textContent = dict.weatherLocationLoading;
+    try {
+      const geocodingUrl = new URL('https://geocoding-api.open-meteo.com/v1/search');
+      geocodingUrl.search = new URLSearchParams({ name: query, count: '1', language: apiLanguage, countryCode: 'IN' }).toString();
+      const geocodingResponse = await fetch(geocodingUrl, { headers: { Accept: 'application/json' }, cache: 'no-store' });
+      if (!geocodingResponse.ok) throw new Error(`Location search failed (${geocodingResponse.status})`);
+      let geocoding = await geocodingResponse.json();
+      let place = geocoding.results?.[0];
+      if (!place && bengaliSearchAliases.has(query.trim())) {
+        geocodingUrl.search = new URLSearchParams({ name: bengaliSearchAliases.get(query.trim()), count: '1', language: apiLanguage, countryCode: 'IN' }).toString();
+        const fallbackResponse = await fetch(geocodingUrl, { headers: { Accept: 'application/json' }, cache: 'no-store' });
+        if (fallbackResponse.ok) {
+          geocoding = await fallbackResponse.json();
+          place = geocoding.results?.[0];
+        }
+      }
+      if (currentRequest !== requestId) return;
+      if (!place) {
+        reading.textContent = dict.weatherLocationNotFound;
+        status.textContent = '';
+        return;
+      }
+      const displayName = bengaliPlaceName(place.name, query);
+      title.textContent = displayName;
+      if (searchInput) searchInput.value = displayName;
+      const weatherUrl = new URL('https://api.open-meteo.com/v1/forecast');
+      weatherUrl.search = new URLSearchParams({ latitude: String(place.latitude), longitude: String(place.longitude), current: 'temperature_2m,is_day', timezone: 'auto' }).toString();
+      const weatherResponse = await fetch(weatherUrl, { headers: { Accept: 'application/json' }, cache: 'no-store' });
+      if (!weatherResponse.ok) throw new Error(`Weather request failed (${weatherResponse.status})`);
+      const weather = await weatherResponse.json();
+      if (currentRequest !== requestId) return;
+      const temperature = Number(weather.current?.temperature_2m);
+      if (!Number.isFinite(temperature)) throw new Error('Temperature is unavailable');
+      const localHour = Number(new Intl.DateTimeFormat('en-US', { hour: '2-digit', hourCycle: 'h23', timeZone: weather.timezone || 'Asia/Kolkata' }).format(new Date()));
+      const isDay = Number.isFinite(Number(weather.current?.is_day)) ? Number(weather.current.is_day) === 1 : localHour >= 6 && localHour < 18;
+      const weatherIcon = $('weather-icon');
+      if (weatherIcon) {
+        weatherIcon.textContent = isDay ? '☀' : '☾';
+        weatherIcon.classList.toggle('is-night', !isDay);
+      }
+      const celsius = Math.round(temperature);
+      const fahrenheit = Math.round((celsius * 9 / 5) + 32);
+      const numberFormat = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 });
+      reading.textContent = dict.weatherTemperature(numberFormat.format(celsius), numberFormat.format(fahrenheit));
+      status.textContent = weather.current?.time ? new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit', hour12: false, timeZone: weather.timezone || 'Asia/Kolkata' }).format(new Date(weather.current.time)) : '';
+    } catch (error) {
+      if (currentRequest !== requestId) return;
+      console.warn('Local weather unavailable:', error);
+      reading.textContent = dict.weatherUnavailable;
+      status.textContent = '';
+    }
+  };
+
+  searchForm?.addEventListener('submit', event => {
+    event.preventDefault();
+    const query = searchInput?.value.trim();
+    if (query && query.length >= 2) showWeather(query);
+  });
+  showWeather('Baruipur');
+}
+
 function placeLiveVideoSection() {
   const section = $('live-video-sidebar');
   const sidebar = document.querySelector('.left-sidebar-stack');
   const podcasts = $('podcasts-sidebar');
+  const scoresWeather = $('scores-weather-sidebar');
   const articlesSection = $('articles')?.closest('.content-section');
-  if (!section || !sidebar || !podcasts || !articlesSection) return;
-  if (window.matchMedia('(max-width: 1024px)').matches) articlesSection.insertAdjacentElement('beforebegin', section);
-  else sidebar.insertBefore(section, podcasts);
+  if (!section || !sidebar || !podcasts || !scoresWeather || !articlesSection) return;
+  if (window.matchMedia('(max-width: 1024px)').matches) {
+    articlesSection.insertAdjacentElement('beforebegin', section);
+    section.insertAdjacentElement('afterend', scoresWeather);
+  } else {
+    if (scoresWeather.parentElement !== sidebar) sidebar.insertBefore(scoresWeather, podcasts);
+    sidebar.insertBefore(section, scoresWeather);
+  }
 }
 
 function renderVideos(snapshot) {
@@ -748,6 +969,7 @@ function bindUi() {
   $('close-saved').addEventListener('click', () => $('saved-dialog').close());
   updateStaticLanguage('BN');
   placeLiveVideoSection();
+  bindScoresWeather();
   window.addEventListener('resize', placeLiveVideoSection, { passive: true });
   renderSaved();
   $('search').addEventListener('input', event => { state.search = event.target.value; renderArticles(); });
@@ -766,7 +988,7 @@ function bindUi() {
       else frame.focus();
     } catch (error) {
       console.warn('Full-screen playback was blocked by the browser:', error);
-      $('live-video-meta').textContent = 'Tap the YouTube full-screen control to fill the display.';
+      $('live-video-meta').textContent = 'পূর্ণ পর্দায় দেখতে ইউটিউবের পূর্ণ পর্দা বোতামে চাপুন।';
     }
   });
   $('close-dialog').addEventListener('click', () => $('article-dialog').close());

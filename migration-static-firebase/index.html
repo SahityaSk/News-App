@@ -136,6 +136,30 @@
           <p id="live-video-meta" class="live-video-meta" data-i18n="liveVideoLoading">Loading latest videos…</p>
         </aside>
 
+        <aside id="scores-weather-sidebar" class="scores-weather-sidebar panel" aria-labelledby="scores-weather-title">
+          <div class="sidebar-header">
+            <span class="section-kicker" data-i18n="scoresWeatherKicker">LIVE SCORES & WEATHER</span>
+            <h2 id="scores-weather-title" data-i18n="scoresWeatherTitle">খেলার স্কোর ও আবহাওয়া</h2>
+          </div>
+          <section class="local-weather" aria-labelledby="local-weather-title">
+            <div class="weather-reading">
+              <span id="weather-icon" class="weather-icon" aria-hidden="true">☀</span>
+              <div><h3 id="local-weather-title">বারুইপুর</h3><p id="weather-reading">তাপমাত্রা দেখা হচ্ছে…</p></div>
+            </div>
+            <form id="weather-search-form" class="weather-search-form" role="search">
+              <label class="sr-only" for="weather-location-search">শহর বা এলাকার নাম</label>
+              <input id="weather-location-search" name="location" type="search" minlength="2" maxlength="80" placeholder="শহর বা এলাকার নাম লিখুন" autocomplete="off" required>
+              <button id="weather-search-btn" class="weather-locate-button" type="submit">খুঁজুন</button>
+            </form>
+            <p id="weather-status" class="weather-status" aria-live="polite">তাপমাত্রা দেখা হচ্ছে…</p>
+          </section>
+          <div class="sports-score-heading"><h3 id="score-section-title" data-i18n="scoresTitle">লাইভ ক্রিকেট স্কোর</h3><span class="score-live-dot"><i></i><span data-i18n="scoresLive">লাইভ</span></span></div>
+          <div id="score-list" class="score-list" aria-live="polite" aria-labelledby="score-section-title">
+            <p class="score-message" data-i18n="scoresLoading">স্কোর লোড হচ্ছে…</p>
+          </div>
+          <a class="sports-data-credit" href="https://sportscore.com/" target="_blank" rel="dofollow noopener" data-i18n="scoresCredit">স্কোরের তথ্য: SportScore</a>
+        </aside>
+
         <aside id="podcasts-sidebar" class="podcasts-sidebar panel" aria-labelledby="podcasts-title">
           <div class="sidebar-header">
             <span class="section-kicker" data-i18n="podcastKicker">YUGANTAR AUDIO</span>
