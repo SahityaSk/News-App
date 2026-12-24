@@ -12,7 +12,7 @@
   <link rel="icon" type="image/jpeg" href="./yugantar-logo.jpg">
   <title>YUGANTAR News</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="./styles.css?v=20261103-article-pagination">
+  <link rel="stylesheet" href="./styles.css?v=20261224-red-counter">
 </head>
 
 <body>
@@ -276,6 +276,16 @@
             rel="noopener noreferrer">WhatsApp</a></div>
       </section>
     </div>
+    <section class="shell footer-visitor-count" aria-label="Website view counter">
+      <div class="visitor-tabs" role="group" aria-label="View count type">
+        <button type="button" data-view-type="all" aria-pressed="true">All Views</button>
+        <button type="button" data-view-type="unique" aria-pressed="false">Unique Views</button>
+      </div>
+      <div id="visitor-count" class="visitor-digits" aria-hidden="true">
+        <span class="visitor-digit">3</span><span class="visitor-digit">0</span><span class="visitor-digit">0</span><span class="visitor-digit">0</span>
+      </div>
+      <span id="visitor-count-status" class="sr-only" aria-live="polite">3,000 all views</span>
+    </section>
     <div class="shell footer-bottom"><span data-i18n="footerCopyright">© 2026 Yugantar News Network. All rights reserved.</span><span>Source
         attribution and rights must be verified before publication.</span><span data-i18n="footerFactCheck">✦ Fact-checked newsroom</span></div>
   </footer>
@@ -432,6 +442,7 @@
   <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
     integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
   <script type="module" src="./app.js?v=20261103-home-nine-articles"></script>
+  <script defer src="./visitor-count.js?v=20261224-view-counter"></script>
 </body>
 
 </html>
