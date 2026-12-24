@@ -7,6 +7,7 @@ import {
 import { firebaseConfig, firebaseConfigured } from './firebase-config.js';
 import { WB_DISTRICTS, WB_REGIONS } from './wb-map-data.js';
 import { SPONSORS } from './sponsors-data.js';
+import { bindScoresWeather } from './sports-weather.js';
 
 const $ = id => document.getElementById(id);
 const DATA_LOAD_TIMEOUT_MS = 10000;
@@ -26,21 +27,23 @@ const DEMO_ARTICLE_IDS = new Set([
   ...Array.from({ length: 6 }, (_, index) => `art-art-${index + 1}`)
 ]);
 const isDemoArticle = article => article?.isDemo === true || DEMO_ARTICLE_IDS.has(String(article?.id || ''));
-const getStoredLanguage = () => {
-  try { return ['BN', 'EN', 'HI'].includes(localStorage.getItem(savedLanguageKey)) ? localStorage.getItem(savedLanguageKey) : 'BN'; }
-  catch { return 'BN'; }
-};
+const getStoredLanguage = () => 'BN';
 const readSaved = () => { try { return JSON.parse(localStorage.getItem(savedKey) || '[]'); } catch { return []; } };
 const state = { language: getStoredLanguage(), category: 'all', search: '', articles: [], podcasts: [], sponsors: SPONSORS, tickers: [], tickerState: 'loading', saved: readSaved(), poll: null, subscriberCount: null, liveStream: null };
 let sponsorRotationTimer = null;
 let sponsorRotationPaused = false;
 let podcastRotationTimer = null;
 let podcastRotationPaused = false;
+let liveVideoPlayer = null;
+let liveVideoApiPromise = null;
+let liveVideoRenderToken = 0;
 let db;
 const legacyWireNames = new Set(['NDTV National Feed', 'ABP Ananda Bengali Feed', 'BBC Hindi Feed', 'NYT World Feed', 'NYT Technology Feed', 'NYT Business Feed', 'NYT Sports Feed']);
 
 const translations = {
   EN: {
+    liveVideoKicker: 'YUGANTAR VIDEO', liveVideoTitle: 'Latest videos', liveVideoLoading: 'Loading latest videos…', liveVideoUnavailable: 'No videos are available yet.', liveVideoMeta: 'The latest upload day’s videos play here on repeat.', liveVideoFullscreen: 'Watch full screen', liveVideoCount: () => 'লাইভ ভিডিও',
+    scoresWeatherKicker: 'LIVE SCORES & WEATHER', scoresWeatherTitle: 'Scores & local weather', weatherTitle: 'Baruipur', weatherPrompt: 'Current temperature', weatherSearchLabel: 'City or area', weatherSearchPlaceholder: 'Search a city or area', weatherSearch: 'Search', weatherPrivacy: 'The searched place name is sent to Open-Meteo to find its temperature.', weatherLoading: 'Getting temperature…', weatherLocationLoading: 'Finding location…', weatherLocationNotFound: 'Location not found. Try another name.', weatherUnavailable: 'Could not load temperature. Try again.', weatherTemperature: (celsius, fahrenheit) => `${celsius}°C · ${fahrenheit}°F`, scoresTitle: 'Live cricket scores', scoresLive: 'LIVE', scoresLoading: 'Loading cricket scores…', scoresUnavailable: 'Cricket scores are unavailable right now.', scoresEmpty: 'No cricket match information is available right now.', noLiveMatches: 'No live match right now. Recent results are shown.', scoreUpcoming: 'Upcoming', scoreLive: 'LIVE', scoreFinished: 'Finished', scoreCancelled: 'Cancelled', scoresCredit: 'Scores by SportScore',
     utilityLive: 'LIVE NEWS NETWORK',
     syncStatus: 'LIVE DATA', tickerConnecting: 'Connecting to live updates…',
     brandSlogan: 'নিরপেক্ষ খবর, নির্ভীক সাংবাদিকতা | বাংলার খবর, দেশের খবর, বিশ্বের খবর | সত্যের সঙ্গে, মানুষের পাশে।',
@@ -65,7 +68,7 @@ const translations = {
     searchPlaceholder: 'Search stories',
     socialKicker: 'OFFICIAL SOCIAL',
     socialTitle: 'From YUGANTAR channels',
-    watchAllVideos: 'Watch all videos',
+    watchAllVideos: 'Watch all videos', watchAllArticles: 'All articles',
     subscribersLabel: 'Subs', careersLabel: 'Careers', hiringLabel: 'Hiring',
     subscribersTitle: 'View Subscribers & Subscribe', careersTitle: 'Careers & Job Opportunities',
     careersBadge: 'WE ARE HIRING', careersHeading: 'Join Team YUGANTAR News', careersIntro: 'Build your journalism career with West Bengal’s growing digital news network.', featuredPositions: 'Featured Open Positions',
@@ -108,6 +111,8 @@ const translations = {
     sponsorKicker: 'SPONSOR PARTNERS', sponsorTitle: 'Official Sponsors', sponsorSpotlight: 'SPOTLIGHT', sponsorAll: 'All', sponsorPlatinum: 'Platinum', sponsorGold: 'Gold', sponsorTech: 'Tech', sponsorEmpty: 'No Active Sponsors', sponsorEmptyHelp: 'Sponsor partner banners will automatically display here once assigned.', sponsorJoin: '🤝 Become a Partner', mapKicker: 'WEST BENGAL MAP', mapTitle: 'All 23 Districts', mapHint: 'Click District', mapIntro: 'Select any district on the interactive map to view specific news stories for that district.', searchDistrict: '🔍 Search district (e.g. Kolkata)…', liveUnavailable: 'No live stream configured.', noTicker: 'No active breaking updates.', tickerUnavailable: 'Breaking updates are temporarily unavailable.', noPoll: 'No active poll', pollSoon: 'Check back soon for new audience polls.', pollSubmitting: 'Submitting vote…', pollRecorded: 'Vote recorded. Your selection is highlighted.', pollUnavailable: 'Voting is temporarily unavailable.', categoryLabelNational: 'National', categoryLabelWorld: 'World', categoryLabelBusiness: 'Business', categoryLabelSports: 'Sports', categoryLabelTech: 'Tech', categoryLabelEntertainment: 'Entertainment', categoryLabelScience: 'Science', categoryLabelHeritage: 'Heritage', categoryLabelGeneral: 'General', mapUnavailable: 'Interactive map library could not be loaded. Use the district list below.', mapDataUnavailable: 'Map data could not be loaded. Use the district list below.'
   },
   BN: {
+    liveVideoKicker: 'যুগান্তর লাইভ', liveVideoTitle: 'লাইভ ভিডিও', liveVideoLoading: 'সাম্প্রতিক ভিডিও লোড হচ্ছে…', liveVideoUnavailable: 'এখনও কোনো ভিডিও পাওয়া যায়নি।', liveVideoMeta: 'সর্বশেষ ভিডিওটি আগে চলবে, এরপর অন্য ভিডিওগুলো ক্রমানুসারে লুপে চলবে।', liveVideoFullscreen: 'পূর্ণ পর্দায় দেখুন', liveVideoCount: () => 'লাইভ ভিডিও',
+    scoresWeatherKicker: 'লাইভ স্কোর ও আবহাওয়া', scoresWeatherTitle: 'ক্রিকেট স্কোর ও আবহাওয়া', weatherTitle: 'বারুইপুর', weatherPrompt: 'বর্তমান তাপমাত্রা', weatherSearchLabel: 'শহর বা এলাকার নাম', weatherSearchPlaceholder: 'শহর বা এলাকার নাম লিখুন', weatherSearch: 'খুঁজুন', weatherPrivacy: 'তাপমাত্রা খুঁজতে জায়গার নাম Open-Meteo-তে পাঠানো হবে।', weatherLoading: 'তাপমাত্রা দেখা হচ্ছে…', weatherLocationLoading: 'জায়গা খোঁজা হচ্ছে…', weatherLocationNotFound: 'জায়গাটি পাওয়া যায়নি। অন্য নাম লিখুন।', weatherUnavailable: 'এখন তাপমাত্রা পাওয়া যাচ্ছে না। আবার চেষ্টা করুন।', weatherTemperature: (celsius, fahrenheit) => `${celsius}°সে. · ${fahrenheit}°ফা.`, scoresTitle: 'লাইভ ক্রিকেট স্কোর', scoresLive: 'লাইভ', scoresLoading: 'ক্রিকেট স্কোর লোড হচ্ছে…', scoresUnavailable: 'নির্বাচিত ঘরোয়া লিগ ও ভারতীয় দলের স্কোর এখন পাওয়া যাচ্ছে না।', scoresEmpty: 'এখন নির্বাচিত ঘরোয়া লিগ বা ভারতীয় দলের কোনো ম্যাচ নেই।', noLiveMatches: 'এখন নির্বাচিত ঘরোয়া লিগ বা ভারতীয় দলের কোনো ম্যাচ সরাসরি চলছে না। সাম্প্রতিক ফল দেখুন।', scoreUpcoming: 'আসন্ন', scoreLive: 'লাইভ', scoreFinished: 'শেষ', scoreCancelled: 'বাতিল', scoresCredit: 'স্কোরের তথ্য: SportScore',
     mobilePodcasts: 'পডকাস্ট', podcastKicker: 'যুগান্তর অডিও', podcastTitle: 'বিশেষ পডকাস্ট', podcastLoading: 'বিশেষ পর্ব লোড হচ্ছে…', podcastEmpty: 'এখনও কোনো বিশেষ পডকাস্ট নেই। শিগগিরই আবার দেখুন।', podcastPlay: 'পর্বটি শুনুন', podcastUnavailable: 'বিশেষ পডকাস্ট এই মুহূর্তে পাওয়া যাচ্ছে না।', previousPodcast: 'আগের পডকাস্ট', nextPodcast: 'পরের পডকাস্ট', previousSponsor: 'আগের স্পনসর', nextSponsor: 'পরের স্পনসর', podcastNavigation: 'পডকাস্ট নেভিগেশন', sponsorNavigation: 'স্পনসর নেভিগেশন',
     utilityLive: 'লাইভ নিউজ নেটওয়ার্ক',
     syncStatus: 'লাইভ ডাটা', tickerConnecting: 'লাইভ আপডেটের সঙ্গে সংযোগ করা হচ্ছে…',
@@ -133,7 +138,7 @@ const translations = {
     searchPlaceholder: 'খবর খুঁজুন...',
     socialKicker: 'অফিসিয়াল সোশ্যাল',
     socialTitle: 'যুগান্তর চ্যানেল থেকে',
-    watchAllVideos: 'সমস্ত ভিডিও দেখুন',
+    watchAllVideos: 'সমস্ত ভিডিও দেখুন', watchAllArticles: 'সব খবর দেখুন',
     subscribersLabel: 'সাবস্ক্রাইবার', careersLabel: 'ক্যারিয়ার', hiringLabel: 'নিয়োগ চলছে',
     subscribersTitle: 'সাবস্ক্রাইবার ও সদস্যতা', careersTitle: 'ক্যারিয়ার ও চাকরির সুযোগ',
     careersBadge: 'নিয়োগ চলছে', careersHeading: 'যুগান্তর নিউজ টিমে যোগ দিন', careersIntro: 'পশ্চিমবঙ্গের দ্রুত বিকাশমান ডিজিটাল নিউজ নেটওয়ার্কে আপনার সাংবাদিকতা ক্যারিয়ার গড়ুন।', featuredPositions: 'প্রধান চাকরির সুযোগ',
@@ -152,7 +157,7 @@ const translations = {
     savedTitle: 'সেভ করা খবর',
     footerAbout: 'বিশ্বজুড়ে ২৪x৭ নিরপেক্ষ ব্রেকিং নিউজ, রিয়েল-টাইম ভিডিও স্ট্রিমিং এবং বিস্তারিত সম্পাদকীয় পরিবেশন।',
     footerMotto: '“নিরপেক্ষ খবর, নির্ভীক সাংবাদিকতা।”',
-    footerLiveLink: '● যুগান্তর লাইভ ২৪/৭',
+    footerLiveLink: '● যুগান্তর ভিডিও আর্কাইভ',
     footerOfficialDesk: 'অফিসিয়াল ডেস্ক',
     footerNewsSections: 'সংবাদ বিভাগ',
     footerReporterWorkspace: 'রিপোর্টার ওয়ার্কস্পেস',
@@ -174,6 +179,8 @@ const translations = {
     viewSource: 'মূল উৎস দেখুন', sponsorKicker: 'স্পনসর পার্টনার', sponsorTitle: 'অফিসিয়াল স্পনসর', sponsorSpotlight: 'বিশেষ নজরে', sponsorAll: 'সব', sponsorPlatinum: 'প্ল্যাটিনাম', sponsorGold: 'গোল্ড', sponsorTech: 'প্রযুক্তি', sponsorEmpty: 'এই মুহূর্তে কোনো স্পনসর নেই', sponsorEmptyHelp: 'স্পনসর পার্টনার যুক্ত হলে তাঁদের ব্যানার এখানে দেখা যাবে।', sponsorJoin: '🤝 পার্টনার হোন', mapKicker: 'পশ্চিমবঙ্গের মানচিত্র', mapTitle: '২৩টি জেলা', mapHint: 'জেলা নির্বাচন করুন', mapIntro: 'জেলার খবর দেখতে মানচিত্র থেকে একটি জেলা নির্বাচন করুন।', searchDistrict: '🔍 জেলা খুঁজুন (যেমন কলকাতা)…', liveUnavailable: 'কোনো লাইভ স্ট্রিম সেট করা নেই।', noTicker: 'এই মুহূর্তে কোনো ব্রেকিং আপডেট নেই।', tickerUnavailable: 'ব্রেকিং আপডেট সাময়িকভাবে পাওয়া যাচ্ছে না।', noPoll: 'এই মুহূর্তে কোনো সক্রিয় জনমত নেই', pollSoon: 'নতুন জনমত দেখার জন্য পরে আবার আসুন।', pollSubmitting: 'আপনার ভোট জমা হচ্ছে…', pollRecorded: 'আপনার ভোট নথিভুক্ত হয়েছে। আপনার পছন্দটি চিহ্নিত করা হয়েছে।', pollUnavailable: 'এই মুহূর্তে ভোট দেওয়া যাচ্ছে না।', categoryLabelNational: 'জাতীয়', categoryLabelWorld: 'বিশ্ব', categoryLabelBusiness: 'ব্যবসা', categoryLabelSports: 'খেলাধুলা', categoryLabelTech: 'প্রযুক্তি', categoryLabelEntertainment: 'বিনোদন', categoryLabelScience: 'বিজ্ঞান', categoryLabelHeritage: 'ঐতিহ্য', categoryLabelGeneral: 'সাধারণ', mapUnavailable: 'মানচিত্র লোড করা যায়নি। নিচের জেলা তালিকা ব্যবহার করুন।', mapDataUnavailable: 'মানচিত্রের তথ্য লোড করা যায়নি। নিচের জেলা তালিকা ব্যবহার করুন।'
   },
   HI: {
+    liveVideoKicker: 'युगांतर वीडियो', liveVideoTitle: 'हाल के वीडियो', liveVideoLoading: 'हाल के वीडियो लोड हो रहे हैं…', liveVideoUnavailable: 'अभी कोई वीडियो उपलब्ध नहीं है।', liveVideoMeta: 'नवीनतम अपलोड वाले दिन के वीडियो यहां दोहराए जाएंगे।', liveVideoFullscreen: 'पूरी स्क्रीन पर देखें', liveVideoCount: () => 'লাইভ ভিডিও',
+    scoresWeatherKicker: 'लाइव स्कोर और मौसम', scoresWeatherTitle: 'क्रिकेट स्कोर और मौसम', weatherTitle: 'बारुईपुर', weatherPrompt: 'वर्तमान तापमान', weatherSearchLabel: 'शहर या इलाके का नाम', weatherSearchPlaceholder: 'शहर या इलाके का नाम खोजें', weatherSearch: 'खोजें', weatherPrivacy: 'तापमान खोजने के लिए जगह का नाम Open-Meteo को भेजा जाएगा।', weatherLoading: 'तापमान देख रहे हैं…', weatherLocationLoading: 'जगह खोज रहे हैं…', weatherLocationNotFound: 'जगह नहीं मिली। दूसरा नाम आज़माएँ।', weatherUnavailable: 'अभी तापमान नहीं मिल सका। फिर कोशिश करें।', weatherTemperature: (celsius, fahrenheit) => `${celsius}°C · ${fahrenheit}°F`, scoresTitle: 'लाइव क्रिकेट स्कोर', scoresLive: 'लाइव', scoresLoading: 'क्रिकेट स्कोर लोड हो रहे हैं…', scoresUnavailable: 'अभी क्रिकेट स्कोर उपलब्ध नहीं हैं।', scoresEmpty: 'अभी क्रिकेट मैच की जानकारी उपलब्ध नहीं है।', noLiveMatches: 'अभी कोई लाइव मैच नहीं है। हाल के नतीजे दिखाए गए हैं।', scoreUpcoming: 'आगामी', scoreLive: 'लाइव', scoreFinished: 'समाप्त', scoreCancelled: 'रद्द', scoresCredit: 'स्कोर: SportScore',
     utilityLive: 'लाइव न्यूज नेटवर्क',
     syncStatus: 'लाइव डेटा', tickerConnecting: 'लाइव अपडेट से जुड़ रहे हैं…',
     brandSlogan: 'নিরপেক্ষ খবর, নির্ভীক সাংবাদিকতা | বাংলার খবর, দেশের খবর, বিশ্বের খবর | সত্যের সঙ্গে, মানুষের পাশে।',
@@ -355,21 +362,16 @@ const bindImageFallbacks = root => root.querySelectorAll('img[data-image-fallbac
     image.closest('.media-frame')?.classList.add('media-failed');
   }, { once: true });
 });
-const text = (value, language = state.language) => typeof value === 'string' ? value : (value?.[language] || value?.EN || value?.BN || value?.HI || '');
+const text = value => typeof value === 'string' ? value : (value?.BN || '');
 const categoryText = category => {
   const keys = { national: 'categoryLabelNational', world: 'categoryLabelWorld', business: 'categoryLabelBusiness', sports: 'categoryLabelSports', tech: 'categoryLabelTech', entertainment: 'categoryLabelEntertainment', science: 'categoryLabelScience', heritage: 'categoryLabelHeritage', general: 'categoryLabelGeneral' };
   return (translations[state.language] || translations.EN)[keys[String(category || '').toLowerCase()]] || category || 'NEWS';
 };
 const articleText = (article, field) => {
   const value = article?.[field];
-  if (state.language === 'BN' && String(article?.category || '').toLowerCase() === 'world') {
-    return typeof value === 'string' ? value : (value?.EN || value?.BN || value?.HI || '');
-  }
-  if (state.language === 'BN') return typeof value === 'string' ? (article?.sourceLanguage === 'BN' ? value : '') : (value?.BN || '');
-  return text(value);
+  return typeof value === 'string' ? (article?.sourceLanguage === 'BN' ? value : '') : (value?.BN || '');
 };
 const articleAvailableInLanguage = article => {
-  if (state.language !== 'BN' || String(article?.category || '').toLowerCase() === 'world') return true;
   const hasBengali = value => typeof value === 'string' ? article?.sourceLanguage === 'BN' && Boolean(value.trim()) : Boolean(value?.BN?.trim());
   return hasBengali(article?.title) && hasBengali(article?.summary);
 };
@@ -392,7 +394,7 @@ function setTheme(theme) {
     toggle.setAttribute('aria-label', theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode');
     toggle.title = theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
   }
-  try { localStorage.setItem('yugantar_theme', theme); } catch {}
+  try { localStorage.setItem('yugantar_theme_v2', theme); } catch {}
 }
 
 function toggleSaved(id) {
@@ -444,8 +446,9 @@ function renderArticles() {
     const searchable = `${articleText(article, 'title')} ${articleText(article, 'summary')} ${article.author || ''} ${article.sourceAgency || ''}`.toLowerCase();
     return categoryMatch && (!term || searchable.includes(term));
   });
-  if (!articles.length) { target.innerHTML = `<div class="empty-state">${escapeHtml(dict.emptyArticles)}</div>`; return; }
-  target.innerHTML = articles.map(article => `<article class="article-card" data-article-id="${escapeHtml(article.id)}">
+  const homepageArticles = articles.slice(0, 9);
+  if (!homepageArticles.length) { target.innerHTML = `<div class="empty-state">${escapeHtml(dict.emptyArticles)}</div>`; return; }
+  target.innerHTML = homepageArticles.map(article => `<article class="article-card" data-article-id="${escapeHtml(article.id)}">
     ${imageMarkup(article.image, articleText(article, 'title'), 'YUGANTAR')}
     <div class="article-body"><span class="tag">${escapeHtml(categoryText(article.category))}</span><h3>${escapeHtml(articleText(article, 'title'))}</h3><p>${escapeHtml(articleText(article, 'summary'))}</p><small>${escapeHtml(article.sourceAgency || article.author || 'YUGANTAR')} · ${escapeHtml(dateText(article.publishedAt))}</small></div>
     <button class="save-article" data-save-id="${escapeHtml(article.id)}" type="button" aria-label="${isSaved(article.id) ? 'Remove from saved articles' : 'Save article'}" title="${isSaved(article.id) ? 'Remove from saved articles' : 'Save article'}">${isSaved(article.id) ? '★' : '☆'}</button>
@@ -484,6 +487,104 @@ function renderHeadlineStrip() {
   const items = state.articles.filter(article => !isDemoArticle(article) && articleAvailableInLanguage(article)).slice(0, 5);
   target.innerHTML = items.length ? items.map((article, index) => `<button class="headline-item" data-headline-id="${escapeHtml(article.id)}" type="button"><span>${String(index + 1).padStart(2, '0')}</span><strong>${escapeHtml(articleText(article, 'title'))}</strong></button>`).join('') : `<span class="muted">${escapeHtml((translations[state.language] || translations.EN).emptyArticles)}</span>`;
   target.querySelectorAll('[data-headline-id]').forEach(button => button.addEventListener('click', () => openArticle(button.dataset.headlineId)));
+}
+
+function loadYouTubeIframeApi() {
+  if (window.YT?.Player) return Promise.resolve(window.YT);
+  if (liveVideoApiPromise) return liveVideoApiPromise;
+  liveVideoApiPromise = new Promise(resolve => {
+    const previousReady = window.onYouTubeIframeAPIReady;
+    window.onYouTubeIframeAPIReady = () => {
+      previousReady?.();
+      resolve(window.YT);
+    };
+    if (!document.querySelector('script[src="https://www.youtube.com/iframe_api"]')) {
+      const script = document.createElement('script');
+      script.src = 'https://www.youtube.com/iframe_api';
+      script.async = true;
+      document.head.append(script);
+    }
+  });
+  return liveVideoApiPromise;
+}
+
+function renderLatestVideoLoop(items = []) {
+  const player = $('live-video-player');
+  const meta = $('live-video-meta');
+  if (!player || !meta) return;
+  const dict = translations[state.language] || translations.BN;
+  const videos = items
+    .filter(item => item.provider === 'youtube' && item.mediaType === 'video' && youtubeId(item.videoUrl || item.embedUrl))
+    .map(item => ({ ...item, _publishedDate: item.publishedAt?.toDate ? item.publishedAt.toDate() : new Date(item.publishedAt) }))
+    .filter(item => Number.isFinite(item._publishedDate.getTime()))
+    .sort((a, b) => b._publishedDate - a._publishedDate);
+  if (!videos.length) {
+    liveVideoRenderToken++;
+    liveVideoPlayer?.destroy?.();
+    liveVideoPlayer = null;
+    player.innerHTML = `<p class="live-video-empty">${escapeHtml(dict.liveVideoUnavailable)}</p>`;
+    $('live-video-fullscreen')?.setAttribute('hidden', '');
+    meta.textContent = '';
+    return;
+  }
+
+  // Keep videos from the newest upload day together, but include the previous
+  // newest upload when that day has only one video so the loop has at least two.
+  const dayKey = date => new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit'
+  }).format(date);
+  const latestDay = dayKey(videos[0]._publishedDate);
+  const latestDayVideos = videos.filter(item => dayKey(item._publishedDate) === latestDay);
+  const loopVideos = latestDayVideos.length >= 2
+    ? latestDayVideos.slice(0, 3)
+    : videos.slice(0, Math.min(3, Math.max(2, latestDayVideos.length)));
+  const ids = loopVideos.map(item => youtubeId(item.videoUrl || item.embedUrl));
+  const renderToken = ++liveVideoRenderToken;
+  liveVideoPlayer?.destroy?.();
+  liveVideoPlayer = null;
+  player.innerHTML = '<div class="live-video-frame"><div id="live-video-iframe" title="YUGANTAR live video"></div></div>';
+  $('live-video-fullscreen')?.removeAttribute('hidden');
+  meta.textContent = dict.liveVideoCount();
+  loadYouTubeIframeApi().then(YT => {
+    if (renderToken !== liveVideoRenderToken || !document.getElementById('live-video-iframe')) return;
+    let currentIndex = 0;
+    liveVideoPlayer = new YT.Player('live-video-iframe', {
+      videoId: ids[currentIndex],
+      playerVars: { autoplay: 1, playsinline: 1, rel: 0, origin: window.location.origin },
+      events: {
+        onReady: event => { event.target.mute(); event.target.playVideo(); },
+        onStateChange: event => {
+          if (event.data !== YT.PlayerState.ENDED || renderToken !== liveVideoRenderToken) return;
+          currentIndex = (currentIndex + 1) % ids.length;
+          liveVideoPlayer.loadVideoById({ videoId: ids[currentIndex], startSeconds: 0 });
+        },
+        onError: event => {
+          if (renderToken !== liveVideoRenderToken || ids.length < 2) return;
+          currentIndex = (currentIndex + 1) % ids.length;
+          liveVideoPlayer.loadVideoById({ videoId: ids[currentIndex], startSeconds: 0 });
+        }
+      }
+    });
+  }).catch(error => {
+    console.error('Could not load YouTube player:', error);
+    if (renderToken === liveVideoRenderToken) player.innerHTML = `<p class="live-video-empty">${escapeHtml(dict.liveVideoUnavailable)}</p>`;
+  });
+}
+
+function placeLiveVideoSection() {
+  const section = $('live-video-sidebar');
+  const sidebar = document.querySelector('.left-sidebar-stack');
+  const podcasts = $('podcasts-sidebar');
+  const scoresWeather = $('scores-weather-sidebar');
+  const articlesSection = $('articles')?.closest('.content-section');
+  if (!section || !sidebar || !podcasts || !scoresWeather || !articlesSection) return;
+  if (window.matchMedia('(max-width: 1024px)').matches) {
+    articlesSection.insertAdjacentElement('beforebegin', section);
+    section.insertAdjacentElement('afterend', scoresWeather);
+  } else {
+    if (scoresWeather.parentElement !== sidebar) sidebar.insertBefore(scoresWeather, podcasts);
+    sidebar.insertBefore(section, scoresWeather);
+  }
 }
 
 function renderVideos(snapshot) {
@@ -553,6 +654,12 @@ async function loadArticles() {
 }
 
 function startRealtimeListeners() {
+  onSnapshot(query(collection(db, 'videoItems'), where('active', '==', true), orderBy('publishedAt', 'desc'), limit(100)), snapshot => {
+    renderLatestVideoLoop(snapshot.docs.map(item => item.data()));
+  }, error => {
+    console.warn('Latest video loop unavailable:', error);
+    renderLatestVideoLoop([]);
+  });
   onSnapshot(doc(db, 'publicStats', 'subscribers'), snapshot => {
     const summary = snapshot.exists() ? snapshot.data() : null;
     const count = summary?.source === 'youtube' ? Number(summary.count) : NaN;
@@ -644,43 +751,16 @@ async function subscribe(event) {
 }
 
 function bindUi() {
-  const storedTheme = (() => { try { return localStorage.getItem('yugantar_theme'); } catch { return null; } })();
-  const hour = new Date().getHours();
-  const defaultTheme = (hour >= 6 && hour < 18) ? 'light' : 'dark';
-  setTheme(storedTheme || defaultTheme);
+  const storedTheme = (() => { try { return localStorage.getItem('yugantar_theme_v2'); } catch { return null; } })();
+  setTheme(storedTheme || 'light');
   $('theme-toggle').addEventListener('click', () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
   $('saved-toggle').addEventListener('click', () => $('saved-dialog').showModal());
   $('close-saved').addEventListener('click', () => $('saved-dialog').close());
-  const langSelect = $('language');
-  if (langSelect) langSelect.value = state.language;
-  updateStaticLanguage(state.language);
+  updateStaticLanguage('BN');
+  placeLiveVideoSection();
+  bindScoresWeather();
+  window.addEventListener('resize', placeLiveVideoSection, { passive: true });
   renderSaved();
-  langSelect?.addEventListener('change', event => {
-    state.language = event.target.value;
-    try { localStorage.setItem(savedLanguageKey, state.language); } catch {}
-    updateStaticLanguage(state.language);
-    renderFeaturedPodcasts();
-    renderSponsors();
-    renderWestBengalMap(selectedRegion);
-    renderDistrictList($('wb-district-search')?.value || '', selectedRegion);
-    renderArticles();
-    renderHero();
-    renderHeadlineStrip();
-    renderSaved();
-    if (state.poll) renderPoll(state.poll);
-  });
-  window.addEventListener('storage', event => {
-    if (event.key !== savedLanguageKey || !['BN', 'EN', 'HI'].includes(event.newValue)) return;
-    state.language = event.newValue;
-    if (langSelect) langSelect.value = state.language;
-    updateStaticLanguage(state.language);
-    renderFeaturedPodcasts();
-    renderSponsors();
-    renderWestBengalMap(selectedRegion);
-    renderDistrictList($('wb-district-search')?.value || '', selectedRegion);
-    renderArticles(); renderHero(); renderHeadlineStrip(); renderSaved();
-    if (state.poll) renderPoll(state.poll);
-  });
   $('search').addEventListener('input', event => { state.search = event.target.value; renderArticles(); });
   document.querySelectorAll('[data-category]').forEach(button => button.addEventListener('click', () => { state.category = button.dataset.category; document.querySelectorAll('.category').forEach(item => item.classList.toggle('active', item === button)); renderArticles(); }));
   document.querySelectorAll('[data-footer-category]').forEach(link => link.addEventListener('click', () => {
@@ -689,6 +769,17 @@ function bindUi() {
     renderArticles();
   }));
   $('newsletter-form').addEventListener('submit', subscribe);
+  $('live-video-fullscreen')?.addEventListener('click', async () => {
+    const frame = $('live-video-player')?.querySelector('iframe');
+    if (!frame) return;
+    try {
+      if (frame.requestFullscreen) await frame.requestFullscreen({ navigationUI: 'hide' });
+      else frame.focus();
+    } catch (error) {
+      console.warn('Full-screen playback was blocked by the browser:', error);
+      $('live-video-meta').textContent = 'পূর্ণ পর্দায় দেখতে ইউটিউবের পূর্ণ পর্দা বোতামে চাপুন।';
+    }
+  });
   $('close-dialog').addEventListener('click', () => $('article-dialog').close());
   $('close-sponsor-dialog')?.addEventListener('click', () => $('sponsor-dialog').close());
 
@@ -1107,6 +1198,7 @@ updateClock();
 setInterval(updateClock, 1000);
 if (!firebaseConfigured) {
   showSetupMessage();
+  renderLatestVideoLoop([]);
   renderFeaturedPodcasts([]);
   state.articles = [];
   renderArticles();
@@ -1125,6 +1217,7 @@ if (!firebaseConfigured) {
     loadVideosAndPoll();
   } catch (e) {
     console.warn('Firebase init error, using fallback feeds:', e);
+    renderLatestVideoLoop([]);
     state.articles = [];
     renderArticles();
     renderHero();
