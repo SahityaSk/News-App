@@ -29,7 +29,7 @@ const DEMO_ARTICLE_IDS = new Set([
 const isDemoArticle = article => article?.isDemo === true || DEMO_ARTICLE_IDS.has(String(article?.id || ''));
 const getStoredLanguage = () => 'BN';
 const readSaved = () => { try { return JSON.parse(localStorage.getItem(savedKey) || '[]'); } catch { return []; } };
-const state = { language: getStoredLanguage(), category: 'all', search: '', articles: [], podcasts: [], sponsors: SPONSORS, tickers: [], tickerState: 'loading', saved: readSaved(), poll: null, subscriberCount: null, liveStream: null };
+const state = { language: getStoredLanguage(), category: 'all', search: '', articles: [], podcasts: [], sponsors: SPONSORS, tickers: [], tickerState: 'loading', videoHeadlines: [], videoHeadlineState: 'loading', saved: readSaved(), poll: null, subscriberCount: null, liveStream: null };
 let sponsorRotationTimer = null;
 let sponsorRotationPaused = false;
 let podcastRotationTimer = null;
@@ -60,8 +60,8 @@ const translations = {
     liveTvTitle: 'Live channel',
     liveTvMeta: 'The editorial desk can change the stream URL without redeploying the frontend.',
     liveTvAction: 'Open live coverage',
-    inFocusKicker: 'IN FOCUS',
-    inFocusTitle: 'Top developments',
+    inFocusKicker: 'VIDEO NEWS',
+    inFocusTitle: 'Latest videos',
     newsroomKicker: 'NEWSROOM',
     newsroomTitle: 'Latest stories',
     newsroomIntro: 'Independent reporting, refreshed from the newsroom and trusted public feeds.',
@@ -131,8 +131,8 @@ const translations = {
     liveTvTitle: 'লাইভ চ্যানেল',
     liveTvMeta: 'সম্পাদকীয় ডেস্ক সরাসরি লাইভ স্ট্রিম আপডেট করতে পারে।',
     liveTvAction: 'লাইভ কভারেজ খুলুন',
-    inFocusKicker: 'বিশেষ সংবাদ',
-    inFocusTitle: 'প্রধান খবর',
+    inFocusKicker: 'ভিডিও সংবাদ',
+    inFocusTitle: 'সাম্প্রতিক ভিডিও',
     newsroomKicker: 'নিউজ রুম',
     newsroomTitle: 'সর্বশেষ খবর',
     newsroomIntro: 'স্বাধীন সাংবাদিকতা, নিউজ রুম ও নির্ভরযোগ্য সূত্র থেকে নিয়মিত আপডেট।',
@@ -199,8 +199,8 @@ const translations = {
     liveTvTitle: 'लाइव चैनल',
     liveTvMeta: 'संपादकीय डेस्क स्ट्रीम यूआरएल को सीधे अपडेट कर सकता है।',
     liveTvAction: 'लाइव कवरेज खोलें',
-    inFocusKicker: 'इन फोकस',
-    inFocusTitle: 'मुख्य समाचार',
+    inFocusKicker: 'वीडियो समाचार',
+    inFocusTitle: 'हाल के वीडियो',
     newsroomKicker: 'न्यूज़रूम',
     newsroomTitle: 'ताज़ा ख़बरें',
     newsroomIntro: 'स्वतंत्र रिपोर्टिंग, न्यूज़रूम और विश्वसनीय स्रोतों से अपडेट।',
@@ -286,15 +286,41 @@ function updateStaticLanguage(lang = state.language) {
   renderLiveStream();
 }
 
+function uniqueHeadlines(entries, limit) {
+  const seen = new Set();
+  return entries.filter(item => {
+    const key = item.title.trim().toLocaleLowerCase();
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).slice(0, limit);
+}
+
+function videoHeadlines() {
+  return uniqueHeadlines(state.videoHeadlines.map(item => ({
+    title: text(item.title), url: safeUrl(item.sourceUrl || item.videoUrl || item.embedUrl)
+  })), state.videoHeadlines.length);
+}
+
+function breakingHeadlines() {
+  const timestamp = value => value?.toMillis ? value.toMillis() : (Date.parse(value || '') || 0);
+  const tickers = [...state.tickers].sort((a, b) =>
+    timestamp(b.publishedAt || b.updatedAt) - timestamp(a.publishedAt || a.updatedAt) || Number(a.priority || 0) - Number(b.priority || 0));
+  return uniqueHeadlines([
+    ...tickers.map(item => ({ title: text(item.title) })),
+    ...videoHeadlines()
+  ], 10);
+}
+
 function renderTicker() {
   const target = $('ticker-items');
   if (!target) return;
   const dict = translations[state.language] || translations.EN;
-  if (state.tickerState === 'loading') target.textContent = dict.tickerConnecting;
-  else if (state.tickerState === 'error') target.textContent = dict.tickerUnavailable;
+  const items = breakingHeadlines();
+  if (!items.length && (state.tickerState === 'loading' || state.videoHeadlineState === 'loading')) target.textContent = dict.tickerConnecting;
+  else if (!items.length) target.textContent = state.tickerState === 'error' && state.videoHeadlineState === 'error' ? dict.tickerUnavailable : dict.noTicker;
   else {
-    const items = state.tickers.length ? state.tickers : [{ title: dict.noTicker }];
-    const headlines = items.map(item => `<span>${escapeHtml(text(item.title))}</span>`).join('<b aria-hidden="true">•</b>');
+    const headlines = items.map(item => `<span>${escapeHtml(item.title)}</span>`).join('<b aria-hidden="true">•</b>');
     target.innerHTML = `<div class="ticker-track"><div class="ticker-group">${headlines}</div><div class="ticker-group" aria-hidden="true">${headlines}</div></div>`;
   }
 }
@@ -487,9 +513,17 @@ function renderHero() {
 function renderHeadlineStrip() {
   const target = $('headline-strip');
   if (!target) return;
-  const items = state.articles.filter(article => !isDemoArticle(article) && articleAvailableInLanguage(article)).slice(0, 5);
-  target.innerHTML = items.length ? items.map((article, index) => `<button class="headline-item" data-headline-id="${escapeHtml(article.id)}" type="button"><span>${String(index + 1).padStart(2, '0')}</span><strong>${escapeHtml(articleText(article, 'title'))}</strong></button>`).join('') : `<span class="muted">${escapeHtml((translations[state.language] || translations.EN).emptyArticles)}</span>`;
-  target.querySelectorAll('[data-headline-id]').forEach(button => button.addEventListener('click', () => openArticle(button.dataset.headlineId)));
+  const dict = translations[state.language] || translations.EN;
+  const items = videoHeadlines().slice(0, 4);
+  target.innerHTML = items.length ? items.map((item, index) => {
+    const content = `<span>${String(index + 1).padStart(2, '0')}</span><strong title="${escapeHtml(item.title)}">${escapeHtml(item.title)}</strong>`;
+    return item.url ? `<a class="headline-item" href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer">${content}</a>` : `<div class="headline-item">${content}</div>`;
+  }).join('') : `<span class="muted">${escapeHtml(state.videoHeadlineState === 'loading' ? dict.tickerConnecting : state.videoHeadlineState === 'error' ? dict.tickerUnavailable : dict.noTicker)}</span>`;
+}
+
+function renderBreakingHeadlines() {
+  renderTicker();
+  renderHeadlineStrip();
 }
 
 function loadYouTubeIframeApi() {
@@ -658,9 +692,16 @@ async function loadArticles() {
 
 function startRealtimeListeners() {
   onSnapshot(query(collection(db, 'videoItems'), where('active', '==', true), orderBy('publishedAt', 'desc'), limit(100)), snapshot => {
-    renderLatestVideoLoop(snapshot.docs.map(item => item.data()));
+    const videos = snapshot.docs.map(item => item.data());
+    state.videoHeadlines = videos.filter(item => item.mediaType === 'video' && !item.hidden && text(item.title));
+    state.videoHeadlineState = 'ready';
+    renderBreakingHeadlines();
+    renderLatestVideoLoop(videos);
   }, error => {
     console.warn('Latest video loop unavailable:', error);
+    state.videoHeadlines = [];
+    state.videoHeadlineState = 'error';
+    renderBreakingHeadlines();
     renderLatestVideoLoop([]);
   });
   onSnapshot(doc(db, 'publicStats', 'subscribers'), snapshot => {
@@ -673,16 +714,16 @@ function startRealtimeListeners() {
     state.subscriberCount = null;
     renderSubscriberCount();
   });
-  onSnapshot(query(collection(db, 'tickers'), where('active', '==', true), orderBy('priority', 'asc'), limit(20)), snapshot => {
+  onSnapshot(query(collection(db, 'tickers'), where('active', '==', true), orderBy('priority', 'asc')), snapshot => {
     // The homepage only displays global tickers. District-targeted tickers belong on district.html.
     state.tickers = snapshot.docs.map(item => item.data()).filter(item => item.scope !== 'district' && !item.districtId);
     state.tickerState = 'ready';
-    renderTicker();
-  }, () => { state.tickerState = 'error'; renderTicker(); });
+    renderBreakingHeadlines();
+  }, error => { console.warn('Global tickers unavailable:', error); state.tickers = []; state.tickerState = 'error'; renderBreakingHeadlines(); });
   window.setTimeout(() => {
     if (state.tickerState !== 'loading') return;
     state.tickerState = 'error';
-    renderTicker();
+    renderBreakingHeadlines();
   }, DATA_LOAD_TIMEOUT_MS);
   onSnapshot(query(collection(db, 'sponsors'), where('active', '==', true)), snapshot => {
     state.sponsors = snapshot.docs.map(item => ({ id: item.id, ...item.data() })).sort((a, b) => Number(a.priority || 0) - Number(b.priority || 0));
